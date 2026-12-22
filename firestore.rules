@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny everything unless explicitly permitted.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // Strict schema blueprint matching firebase-blueprint.json verbatim.
+    // Non-PII public speedrun leaderboard entry: append-only (no update/delete).
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'playerName',
+          'elapsedSeconds',
+          'completedCount',
+          'stars',
+          'inGameTime',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'playerName',
+          'elapsedSeconds',
+          'completedCount',
+          'stars',
+          'inGameTime',
+          'createdAt'
+        ])
+        && data.playerName is string
+        && data.playerName.size() >= 2
+        && data.playerName.size() <= 20
+        && data.playerName.matches('^[a-zA-Z0-9 _.-]+$')
+        && data.elapsedSeconds is int
+        && data.elapsedSeconds >= 10
+        && data.elapsedSeconds <= 86400
+        && data.completedCount is int
+        && data.completedCount >= 1
+        && data.completedCount <= 8
+        && data.stars is int
+        && data.stars >= 1
+        && data.stars <= 3
+        && data.inGameTime is string
+        && data.inGameTime.size() >= 4
+        && data.inGameTime.size() <= 10
+        && data.inGameTime.matches('^[0-9]{1,2}:[0-9]{2} (AM|PM)$')
+        && data.createdAt == request.time;
+    }
+
+    match /leaderboard/{entryId} {
+      // Single-document read guarded by valid ID. Contains no PII.
+      allow get: if isValidId(entryId);
+
+      // Bounded public leaderboard listing (prevents unbounded collection scraping).
+      allow list: if resource.data.elapsedSeconds >= 10
+        && resource.data.elapsedSeconds <= 86400
+        && request.query.limit != null
+        && request.query.limit <= 50;
+
+      // Append-only run submission with strict schema, range, regex, and server timestamp validation.
+      allow create: if isValidId(entryId)
+        && isValidLeaderboardEntry(incoming());
+
+      // Immutable once recorded: players cannot tamper with or erase leaderboard entries.
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Our Cozy 2BHK",
+  "description": "A gentle, watercolor-styled interactive 2D apartment game where you tend a cozy 2BHK home from morning chai to evening diya glow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
